@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from testing_workbench.config import load_settings
+
+
+@pytest.fixture
+def project_environment(tmp_path: Path):
+    allowed_parent = tmp_path / "projects"
+    workspace = allowed_parent / "realworld"
+    backend = workspace / "backend"
+    frontend = workspace / "frontend"
+    (backend / "routes").mkdir(parents=True)
+    (backend / "controllers").mkdir()
+    (backend / "models").mkdir()
+    (frontend / "src" / "routes").mkdir(parents=True)
+    (frontend / "src" / "components").mkdir()
+    (frontend / "src" / "services").mkdir()
+    (workspace / "node_modules" / "ignored").mkdir(parents=True)
+
+    (workspace / "package.json").write_text(
+        json.dumps({"scripts": {"test": "vitest"}}), encoding="utf-8"
+    )
+    (backend / "package.json").write_text(
+        json.dumps(
+            {
+                "dependencies": {"express": "4", "sequelize": "6"},
+                "scripts": {"start": "node index.js"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    (frontend / "package.json").write_text(
+        json.dumps(
+            {
+                "dependencies": {"react": "18"},
+                "devDependencies": {"vite": "4"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    (backend / "index.js").write_text("require('express')\n", encoding="utf-8")
+    (backend / "routes" / "users.js").write_text("router.post('/login')\n", encoding="utf-8")
+    (backend / "controllers" / "users.js").write_text("function login() {}\n", encoding="utf-8")
+    (backend / "models" / "User.js").write_text("class User {}\n", encoding="utf-8")
+    (frontend / "src" / "main.jsx").write_text("import React from 'react'\n", encoding="utf-8")
+    (frontend / "src" / "routes" / "Home.jsx").write_text("export default Home\n", encoding="utf-8")
+    (frontend / "src" / "components" / "Nav.jsx").write_text("export default Nav\n", encoding="utf-8")
+    (frontend / "src" / "services" / "api.js").write_text("export const api = {}\n", encoding="utf-8")
+    (workspace / ".env").write_text("SECRET=hidden\n", encoding="utf-8")
+    (workspace / "node_modules" / "ignored" / "file.js").write_text("ignored\n", encoding="utf-8")
+
+    project_root = tmp_path / "workbench"
+    (project_root / "config").mkdir(parents=True)
+    config_path = project_root / "config" / "default.yaml"
+    config_path.write_text(
+        f"""app:
+  name: ai-testing-workbench
+workspace:
+  allowed_parent: {allowed_parent.as_posix()!r}
+  default_project: realworld
+  max_file_size_kb: 50
+scanner:
+  ignored_directories: [node_modules, .git, dist, build, coverage]
+  denied_file_patterns: [.env, '.env.*', '*.key', '*.db', '*.sqlite']
+artifacts:
+  root: artifacts
+""",
+        encoding="utf-8",
+    )
+    settings = load_settings(config_path, project_root=project_root)
+    return settings, workspace, allowed_parent, project_root
+

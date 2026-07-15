@@ -1,0 +1,2 @@
+[console_scripts]
+testing-workbench = testing_workbench.cli:main

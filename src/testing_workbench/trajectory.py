@@ -1,0 +1,149 @@
+from __future__ import annotations
+
+import functools
+import json
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Callable
+
+from testing_workbench.artifact_tools import atomic_write_json, atomic_write_text, write_artifact
+from testing_workbench.state import TestingState
+
+
+def utc_now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def initialize_run_files(state: TestingState) -> None:
+    run_directory = Path(state["run_directory"])
+    run_record = {
+        "run_id": state["run_id"],
+        "project_name": state["project_name"],
+        "workspace_path": state["workspace_path"],
+        "status": "running",
+        "current_step": "initialize_run",
+        "started_at": utc_now(),
+        "finished_at": None,
+        "generated_files": ["run.json", "trajectory.jsonl"],
+    }
+    atomic_write_json(run_directory / "run.json", run_record)
+    atomic_write_text(run_directory / "trajectory.jsonl", "")
+    append_event(run_directory, "initialize_run", "completed", 0, "Run initialized")
+
+
+def append_event(
+    run_directory: Path,
+    node: str,
+    status: str,
+    duration_ms: int,
+    summary: str,
+) -> None:
+    event = {
+        "timestamp": utc_now(),
+        "node": node,
+        "status": status,
+        "duration_ms": duration_ms,
+        "output_summary": summary,
+    }
+    with (run_directory / "trajectory.jsonl").open("a", encoding="utf-8", newline="\n") as log:
+        log.write(json.dumps(event, ensure_ascii=False) + "\n")
+        log.flush()
+
+
+def read_run(run_directory: Path) -> dict[str, Any]:
+    with (run_directory / "run.json").open("r", encoding="utf-8") as run_file:
+        return json.load(run_file)
+
+
+def update_run(run_directory: Path, **updates: Any) -> None:
+    record = read_run(run_directory)
+    record.update(updates)
+    atomic_write_json(run_directory / "run.json", record)
+
+
+def _summary(node: str, result: dict[str, Any]) -> str:
+    if node == "validate_workspace":
+        return "Workspace validated"
+    if node == "scan_project":
+        count = result.get("project_scan", {}).get("file_count", 0)
+        return f"Scanned {count} safe project files"
+    if node == "write_scan_artifacts":
+        return "Project manifest written"
+    if node == "finalize_run":
+        return "Run completed"
+    return f"{node} completed"
+
+
+def _safe_error(exc: Exception, state: TestingState) -> str:
+    message = str(exc).replace(str(state.get("workspace_path", "")), "<workspace>")
+    return message[:300] or type(exc).__name__
+
+
+def _write_execution_summary(run_directory: Path) -> None:
+    events: list[dict[str, Any]] = []
+    with (run_directory / "trajectory.jsonl").open("r", encoding="utf-8") as log:
+        for line in log:
+            if line.strip():
+                events.append(json.loads(line))
+    summary = {
+        "status": "completed",
+        "steps": [
+            {
+                "node": event["node"],
+                "status": event["status"],
+                "duration_ms": event["duration_ms"],
+                "summary": event["output_summary"],
+            }
+            for event in events
+        ],
+    }
+    write_artifact(run_directory, "execution_summary.json", summary)
+
+
+def track_step(node_name: str) -> Callable[[Callable[..., dict[str, Any]]], Callable[..., dict[str, Any]]]:
+    def decorator(function: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+        @functools.wraps(function)
+        def wrapped(state: TestingState, *args: Any, **kwargs: Any) -> dict[str, Any]:
+            run_directory = Path(state["run_directory"])
+            started = time.perf_counter()
+            update_run(run_directory, status="running", current_step=node_name)
+            append_event(run_directory, node_name, "started", 0, f"{node_name} started")
+            try:
+                result = function(state, *args, **kwargs)
+            except Exception as exc:
+                duration = round((time.perf_counter() - started) * 1000)
+                summary = _safe_error(exc, state)
+                append_event(run_directory, node_name, "failed", duration, summary)
+                update_run(
+                    run_directory,
+                    status="failed",
+                    current_step=node_name,
+                    failed_step=node_name,
+                    error_type=type(exc).__name__,
+                    error_summary=summary,
+                    finished_at=utc_now(),
+                )
+                raise
+
+            duration = round((time.perf_counter() - started) * 1000)
+            append_event(run_directory, node_name, "completed", duration, _summary(node_name, result))
+            generated = result.get("generated_files", state.get("generated_files", []))
+            status = "completed" if node_name == "finalize_run" else "running"
+            if node_name == "finalize_run":
+                _write_execution_summary(run_directory)
+                generated = [*generated, "execution_summary.json"]
+                result["generated_files"] = generated
+            update_run(
+                run_directory,
+                status=status,
+                current_step=node_name,
+                generated_files=generated,
+                finished_at=utc_now() if status == "completed" else None,
+            )
+            return result
+
+        return wrapped
+
+    return decorator
+

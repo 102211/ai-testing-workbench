@@ -1,0 +1,13 @@
+Metadata-Version: 2.4
+Name: ai-testing-workbench
+Version: 0.1.0
+Summary: A safe, deterministic first-stage testing workbench built with LangGraph.
+Requires-Python: <3.14,>=3.12
+Description-Content-Type: text/markdown
+Requires-Dist: langgraph<2,>=0.2
+Requires-Dist: pydantic<3,>=2.7
+Requires-Dist: PyYAML<7,>=6
+Requires-Dist: python-dotenv<2,>=1
+Provides-Extra: dev
+Requires-Dist: pytest<9,>=8; extra == "dev"
+Requires-Dist: pytest-cov<7,>=5; extra == "dev"

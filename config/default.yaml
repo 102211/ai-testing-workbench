@@ -1,0 +1,32 @@
+app:
+  name: ai-testing-workbench
+
+workspace:
+  allowed_parent: "D:/工作/agent/practise-projects"
+  default_project: "realworld"
+  max_file_size_kb: 50
+
+scanner:
+  ignored_directories:
+    - node_modules
+    - .git
+    - dist
+    - build
+    - coverage
+  denied_file_patterns:
+    - .env
+    - .env.*
+    - "*.pem"
+    - "*.key"
+    - "*.p12"
+    - "*.pfx"
+    - "*.db"
+    - "*.sqlite"
+    - "*.sqlite3"
+    - "*.sql"
+    - "*.dump"
+    - "*.mdb"
+    - "*.accdb"
+
+artifacts:
+  root: artifacts
