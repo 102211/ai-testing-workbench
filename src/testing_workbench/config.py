@@ -6,7 +6,7 @@ from typing import Any
 
 import yaml
 from dotenv import load_dotenv
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -61,6 +61,32 @@ class ArtifactsConfig(BaseModel):
         return value
 
 
+class ModelConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str = "deepseek"
+    api_key: SecretStr = SecretStr("")
+    base_url: str = "https://api.deepseek.com"
+    model: str = "deepseek-chat"
+    timeout_seconds: float = Field(default=30.0, gt=0, le=120)
+
+    @field_validator("base_url")
+    @classmethod
+    def base_url_must_be_http_url(cls, value: str) -> str:
+        value = value.strip().rstrip("/")
+        if not value.startswith(("https://", "http://")):
+            raise ValueError("DEEPSEEK_BASE_URL must start with http:// or https://")
+        return value
+
+    @field_validator("model")
+    @classmethod
+    def model_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("DEEPSEEK_MODEL must not be blank")
+        return value
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
 
@@ -68,6 +94,7 @@ class Settings(BaseModel):
     workspace: WorkspaceConfig
     scanner: ScannerConfig
     artifacts: ArtifactsConfig
+    model: ModelConfig
     project_root: Path
     log_level: str = "INFO"
 
@@ -95,6 +122,12 @@ def load_settings(
         raw: dict[str, Any] = yaml.safe_load(config_file) or {}
 
     # Environment variables intentionally cannot override path/security settings.
+    raw["model"] = {
+        "provider": "deepseek",
+        "api_key": os.getenv("DEEPSEEK_API_KEY", ""),
+        "base_url": os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
+        "model": os.getenv("DEEPSEEK_MODEL", "deepseek-chat"),
+    }
     raw["project_root"] = root
     raw["log_level"] = os.getenv("WORKBENCH_LOG_LEVEL", "INFO")
     settings = Settings.model_validate(raw)
@@ -105,4 +138,3 @@ def load_settings(
     except ValueError as exc:
         raise ValueError("artifacts.root must resolve inside the workbench project") from exc
     return settings
-
