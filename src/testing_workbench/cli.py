@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Sequence
 
 from testing_workbench.config import load_settings
+from testing_workbench.llm import DeepSeekLLM
 from testing_workbench.workflow import run_workflow
 
 
@@ -22,7 +23,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     settings = load_settings()
-    state = run_workflow(settings, args.workspace)
+    llm = DeepSeekLLM(settings.model, settings.llm)
+    state = run_workflow(settings, args.workspace, llm=llm)
     output = {
         "run_id": state["run_id"],
         "status": state["status"],
@@ -33,4 +35,3 @@ def main(argv: Sequence[str] | None = None) -> int:
     }
     print(json.dumps(output, ensure_ascii=False, indent=2))
     return 0 if state["status"] == "completed" else 1
-

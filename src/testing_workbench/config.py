@@ -48,6 +48,21 @@ class ScannerConfig(BaseModel):
     denied_file_patterns: list[str]
 
 
+class ContextConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_files: int = Field(default=20, gt=0, le=30)
+    max_chars_per_file: int = Field(default=5_000, gt=0, le=8_000)
+    max_total_chars: int = Field(default=40_000, gt=0, le=80_000)
+
+
+class LLMConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    timeout_seconds: float = Field(default=180.0, gt=0, le=600)
+    max_retries: int = Field(default=2, ge=0, le=5)
+
+
 class ArtifactsConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -68,7 +83,6 @@ class ModelConfig(BaseModel):
     api_key: SecretStr = SecretStr("")
     base_url: str = "https://api.deepseek.com"
     model: str = "deepseek-chat"
-    timeout_seconds: float = Field(default=30.0, gt=0, le=120)
 
     @field_validator("base_url")
     @classmethod
@@ -93,6 +107,8 @@ class Settings(BaseModel):
     app: AppConfig
     workspace: WorkspaceConfig
     scanner: ScannerConfig
+    context: ContextConfig = Field(default_factory=ContextConfig)
+    llm: LLMConfig = Field(default_factory=LLMConfig)
     artifacts: ArtifactsConfig
     model: ModelConfig
     project_root: Path
@@ -128,6 +144,12 @@ def load_settings(
         "base_url": os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
         "model": os.getenv("DEEPSEEK_MODEL", "deepseek-chat"),
     }
+    llm_values = dict(raw.get("llm") or {})
+    if timeout := os.getenv("DEEPSEEK_TIMEOUT_SECONDS"):
+        llm_values["timeout_seconds"] = timeout
+    if max_retries := os.getenv("DEEPSEEK_MAX_RETRIES"):
+        llm_values["max_retries"] = max_retries
+    raw["llm"] = llm_values
     raw["project_root"] = root
     raw["log_level"] = os.getenv("WORKBENCH_LOG_LEVEL", "INFO")
     settings = Settings.model_validate(raw)

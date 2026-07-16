@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from testing_workbench.llm import FakeLLM, LLMTimeoutError
 from testing_workbench.workflow import run_workflow
 
 
@@ -14,10 +15,14 @@ def snapshot_files(root: Path) -> dict[str, bytes]:
     }
 
 
-def test_minimal_workflow_completes_without_modifying_workspace(project_environment):
+def test_minimal_workflow_completes_without_modifying_workspace(
+    project_environment,
+    valid_summary_payload,
+):
     settings, workspace, _, _ = project_environment
     before = snapshot_files(workspace)
-    state = run_workflow(settings, workspace)
+    llm = FakeLLM(json.dumps(valid_summary_payload))
+    state = run_workflow(settings, workspace, llm=llm)
     after = snapshot_files(workspace)
 
     assert state["status"] == "completed"
@@ -26,9 +31,13 @@ def test_minimal_workflow_completes_without_modifying_workspace(project_environm
     assert (run_directory / "run.json").is_file()
     assert (run_directory / "trajectory.jsonl").is_file()
     assert (run_directory / "project_manifest.json").is_file()
+    assert (run_directory / "project_context.json").is_file()
+    assert (run_directory / "project_summary.json").is_file()
+    assert (run_directory / "project_summary.md").is_file()
     assert (run_directory / "execution_summary.json").is_file()
     record = json.loads((run_directory / "run.json").read_text(encoding="utf-8"))
     assert record["status"] == "completed"
+    assert len(llm.calls) == 1
 
 
 def test_failed_validation_keeps_run_record(project_environment, tmp_path: Path):
@@ -44,3 +53,21 @@ def test_failed_validation_keeps_run_record(project_environment, tmp_path: Path)
     assert record["failed_step"] == "validate_workspace"
     assert (run_directory / "trajectory.jsonl").stat().st_size > 0
 
+
+def test_analyzer_failure_keeps_manifest_and_context(project_environment):
+    settings, workspace, _, _ = project_environment
+
+    class TimeoutLLM:
+        def complete(self, *args, **kwargs):
+            raise LLMTimeoutError("LLM request timed out after 180 seconds")
+
+    state = run_workflow(settings, workspace, llm=TimeoutLLM())
+    run_directory = Path(state["run_directory"])
+
+    assert state["status"] == "failed"
+    assert state["current_step"] == "analyze_project"
+    assert (run_directory / "project_manifest.json").is_file()
+    assert (run_directory / "project_context.json").is_file()
+    assert not (run_directory / "project_summary.json").exists()
+    assert "project_manifest.json" in state["generated_files"]
+    assert "project_context.json" in state["generated_files"]

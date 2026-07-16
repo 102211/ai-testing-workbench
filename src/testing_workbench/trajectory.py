@@ -68,8 +68,16 @@ def _summary(node: str, result: dict[str, Any]) -> str:
     if node == "scan_project":
         count = result.get("project_scan", {}).get("file_count", 0)
         return f"Scanned {count} safe project files"
-    if node == "write_scan_artifacts":
-        return "Project manifest written"
+    if node == "build_project_context":
+        count = result.get("project_context", {}).get("file_count", 0)
+        return f"Built bounded context from {count} files"
+    if node == "analyze_project":
+        modules = len(result.get("project_summary", {}).get("business_modules", []))
+        return f"Analyzed project with {modules} business modules"
+    if node == "write_context_artifacts":
+        return "Project manifest and bounded context written"
+    if node == "write_summary_artifacts":
+        return "Validated project summary artifacts written"
     if node == "finalize_run":
         return "Run completed"
     return f"{node} completed"
@@ -146,4 +154,3 @@ def track_step(node_name: str) -> Callable[[Callable[..., dict[str, Any]]], Call
         return wrapped
 
     return decorator
-

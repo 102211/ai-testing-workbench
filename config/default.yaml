@@ -27,6 +27,23 @@ scanner:
     - "*.dump"
     - "*.mdb"
     - "*.accdb"
+    - "credentials.json"
+    - "credentials.yaml"
+    - "credentials.yml"
+    - "secrets.json"
+    - "secrets.yaml"
+    - "secrets.yml"
+    - "id_rsa"
+    - "id_ed25519"
+
+context:
+  max_files: 20
+  max_chars_per_file: 5000
+  max_total_chars: 40000
+
+llm:
+  timeout_seconds: 180
+  max_retries: 2
 
 artifacts:
   root: artifacts

@@ -25,6 +25,9 @@ def project_environment(tmp_path: Path):
     (workspace / "package.json").write_text(
         json.dumps({"scripts": {"test": "vitest"}}), encoding="utf-8"
     )
+    (workspace / "README.md").write_text(
+        "# Fixture RealWorld\nA bounded full-stack fixture.\n", encoding="utf-8"
+    )
     (backend / "package.json").write_text(
         json.dumps(
             {
@@ -75,3 +78,51 @@ artifacts:
     settings = load_settings(config_path, project_root=project_root)
     return settings, workspace, allowed_parent, project_root
 
+
+@pytest.fixture
+def valid_summary_payload():
+    reference = {
+        "path": "backend/routes/users.js",
+        "reason": "Defines the observed login route",
+    }
+    return {
+        "project_name": "realworld",
+        "architecture": {
+            "frontend": [],
+            "backend": [
+                {
+                    "name": "Express routes",
+                    "description": "Backend route layer",
+                    "certainty": "observed",
+                    "source_references": [reference],
+                }
+            ],
+            "database": [],
+        },
+        "business_modules": [
+            {
+                "name": "User login",
+                "description": "A login route is present",
+                "related_features": ["login"],
+                "certainty": "observed",
+                "source_references": [reference],
+            }
+        ],
+        "api_endpoints": [
+            {
+                "method": "POST",
+                "path": "/login",
+                "description": "Observed route declaration",
+                "authentication_required": "unknown",
+                "request_fields": [],
+                "response_summary": "unknown",
+                "certainty": "observed",
+                "source_references": [reference],
+            }
+        ],
+        "ui_pages": [],
+        "business_flows": [],
+        "permission_rules": [],
+        "risk_areas": [],
+        "source_references": [reference],
+    }

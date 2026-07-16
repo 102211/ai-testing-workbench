@@ -5,11 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ai-testing-workbench"
 version = "0.1.0"
-description = "A safe, deterministic first-stage testing workbench built with LangGraph."
+description = "A safe LangGraph workbench for bounded project analysis and test asset generation."
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
   "langgraph>=0.2,<2",
+  "openai>=1,<3",
   "pydantic>=2.7,<3",
   "PyYAML>=6,<7",
   "python-dotenv>=1,<2",
@@ -27,8 +28,10 @@ testing-workbench = "testing_workbench.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+testing_workbench = ["prompts/*.md"]
+
 [tool.pytest.ini_options]
 addopts = "-q"
 pythonpath = ["src"]
 testpaths = ["tests"]
-

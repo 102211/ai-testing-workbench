@@ -13,6 +13,7 @@ class TestingState(TypedDict, total=False):
     current_step: str
 
     project_scan: dict[str, Any]
+    project_context: dict[str, Any]
+    project_summary: dict[str, Any]
     generated_files: list[str]
     errors: list[dict[str, Any]]
-

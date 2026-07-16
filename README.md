@@ -1,18 +1,21 @@
 # AI Testing Workbench
 
-AI Testing Workbench 是一个从零构建的测试分析工作台。当前第一阶段不接入 LLM，使用 LangGraph `StateGraph` 编排一条安全、确定性的项目扫描流程：
+AI Testing Workbench 是一个从零构建的测试分析工作台。当前已接入受控的 Project Analyzer，使用 LangGraph `StateGraph` 编排固定流程：
 
 ```text
 START
   -> initialize_run
   -> validate_workspace
   -> scan_project
-  -> write_scan_artifacts
+  -> build_project_context
+  -> write_context_artifacts
+  -> analyze_project
+  -> write_summary_artifacts
   -> finalize_run
   -> END
 ```
 
-第一阶段只读取指定 workspace，绝不修改被测项目。所有输出写入本项目的 `artifacts/<project>/runs/<run_id>/`。
+工作流只读取指定 workspace，绝不修改被测项目。Context Builder 使用确定性 Python 逻辑选择受限源码，Project Analyzer 使用注入式 LLM 生成经过 Pydantic 和来源路径校验的摘要。所有输出写入本项目的 `artifacts/<project>/runs/<run_id>/`。
 
 ## 环境要求
 
@@ -40,6 +43,15 @@ workspace:
   default_project: "realworld"
   max_file_size_kb: 50
 
+context:
+  max_files: 20
+  max_chars_per_file: 5000
+  max_total_chars: 40000
+
+llm:
+  timeout_seconds: 180
+  max_retries: 2
+
 artifacts:
   root: artifacts
 ```
@@ -52,7 +64,21 @@ artifacts:
 Copy-Item .env.example .env
 ```
 
-第一阶段仅使用 `WORKBENCH_LOG_LEVEL`。`DEEPSEEK_API_KEY` 是后续 LLM 阶段的预留项。
+在本地 `.env` 中填写模型配置：
+
+```dotenv
+DEEPSEEK_API_KEY=你的_API_Key
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-chat
+DEEPSEEK_TIMEOUT_SECONDS=180
+DEEPSEEK_MAX_RETRIES=2
+```
+
+`.env` 已被 Git 忽略，API Key 不会写入 State、trajectory 或生成物。模型调用使用普通文本响应，再由 `json.loads` 和 Pydantic 本地校验；不使用 `response_format` 或 `with_structured_output`。
+
+DeepSeek 使用 OpenAI 兼容 Python SDK。超时和连接类错误由 SDK 在
+`max_retries` 范围内处理，Workbench 不再叠加外层重试。当前一次请求超时为
+180 秒、最多重试 2 次；如仍不足，可以把超时提高到 300 秒，但不建议设置为无限等待。
 
 ## 运行
 
@@ -82,15 +108,23 @@ artifacts/
          ├─ run.json
          ├─ trajectory.jsonl
          ├─ project_manifest.json
+         ├─ project_context.json
+         ├─ project_summary.json
+         ├─ project_summary.md
          └─ execution_summary.json
 ```
 
 - `run.json`：当前状态、步骤、错误摘要和文件索引。
 - `trajectory.jsonl`：节点开始、完成、失败及耗时事件。
 - `project_manifest.json`：确定性扫描得到的代码结构。
+- `project_context.json`：按固定优先级选择的受限源码上下文，当前最多 20 个文件、单文件 5000 字符、总计 40000 字符。
+- `project_summary.json`：LLM 生成并经 Pydantic 与来源路径校验的项目分析。
+- `project_summary.md`：由 Python 根据 JSON 摘要确定性渲染的 Markdown。
 - `execution_summary.json`：供终端或未来页面展示的步骤摘要。
 
-Scanner 只识别代码结构，例如 routes、controllers、models、前端页面、组件、服务、框架和入口文件；它不声称理解注册、登录、文章等业务模块。业务理解留给后续 LLM Project Analyzer。
+Scanner 只识别代码结构；Context Builder 只选择并截断安全文件；Project Analyzer 只能依据 Context Builder 提供的文件内容理解业务。所有模型来源引用必须精确匹配 `project_context.json` 中的路径。
+
+`project_manifest.json` 和 `project_context.json` 会在调用模型前写入。即使模型超时或返回无效结果，这两个诊断文件也会保留。
 
 ## 安全边界
 
@@ -112,8 +146,6 @@ python -m pytest
 
 测试使用 pytest 临时目录构造微型全栈 fixture，不默认读取真实 RealWorld。覆盖 workspace 越界、路径穿越、敏感文件、大文件、artifact 隔离、结构扫描、成功流程和失败轨迹保留。
 
-## 当前范围与下一阶段
+## 当前范围
 
-当前没有 LLM、FastAPI、Streamlit、自动执行测试、Shell 工具或源码编辑能力。
-
-下一阶段计划加入受控源码摘录和 Project Analyzer。模型返回普通 JSON 文本后，只使用 `json.loads` 和 Pydantic 在本地校验，不使用 `response_format` 或 `with_structured_output`。
+当前没有 Test Designer、Test Reviewer、Review 循环、FastAPI、Streamlit、自动执行测试、Shell 工具或源码编辑能力。
