@@ -11,6 +11,12 @@ START
   -> write_context_artifacts
   -> analyze_project
   -> write_summary_artifacts
+  -> design_tests
+  -> review_tests
+       | score < 85 and revision_count < configured max_revisions
+       +-> prepare_revision -> design_tests
+       | otherwise
+       +-> write_test_artifacts
   -> finalize_run
   -> END
 ```
@@ -44,13 +50,27 @@ workspace:
   max_file_size_kb: 50
 
 context:
-  max_files: 20
-  max_chars_per_file: 5000
-  max_total_chars: 40000
+  max_files: 12
+  max_chars_per_file: 4000
+  max_total_chars: 20000
 
 llm:
   timeout_seconds: 180
   max_retries: 2
+
+review:
+  passing_score: 85
+  max_revisions: 1
+
+test_design:
+  scope_name: frontend-functional-mvp
+  layers: [frontend]
+  test_types: [functional]
+  max_modules: 3
+  max_test_points: 8
+  max_test_cases: 10
+  max_steps_per_case: 5
+  max_output_tokens: 4096
 
 artifacts:
   root: artifacts
@@ -111,20 +131,40 @@ artifacts/
          ├─ project_context.json
          ├─ project_summary.json
          ├─ project_summary.md
+         ├─ test_points.json
+         ├─ test_cases.json
+         ├─ review_report.json
+         ├─ review_report.md
          └─ execution_summary.json
 ```
 
 - `run.json`：当前状态、步骤、错误摘要和文件索引。
 - `trajectory.jsonl`：节点开始、完成、失败及耗时事件。
 - `project_manifest.json`：确定性扫描得到的代码结构。
-- `project_context.json`：按固定优先级选择的受限源码上下文，当前最多 20 个文件、单文件 5000 字符、总计 40000 字符。
+- `project_context.json`：按固定优先级选择的受限源码上下文，当前最多 12 个文件、单文件 4000 字符、总计 20000 字符。
 - `project_summary.json`：LLM 生成并经 Pydantic 与来源路径校验的项目分析。
 - `project_summary.md`：由 Python 根据 JSON 摘要确定性渲染的 Markdown。
+- `test_points.json`：Test Designer 生成并经 Pydantic 校验的测试点。
+- `test_cases.json`：包含步骤、预期结果、优先级、类型和来源的详细测试用例。
+- `review_report.json`：最终覆盖得分、通过状态、缺失项、重复 ID、非法来源和修订意见。
+- `review_report.md`：由 Python 根据最终 Review JSON 确定性渲染的报告。
 - `execution_summary.json`：供终端或未来页面展示的步骤摘要。
 
 Scanner 只识别代码结构；Context Builder 只选择并截断安全文件；Project Analyzer 只能依据 Context Builder 提供的文件内容理解业务。所有模型来源引用必须精确匹配 `project_context.json` 中的路径。
 
 `project_manifest.json` 和 `project_context.json` 会在调用模型前写入。即使模型超时或返回无效结果，这两个诊断文件也会保留。
+
+Test Reviewer 以 85 分为通过线。低于通过线时，工作流会把 Reviewer 的
+`revision_instructions`、上一轮测试点和测试用例交回 Designer。当前 MVP 最多执行
+一次修订；修订后即使仍未通过，也会保存当前资产并在报告中标记
+`passed=false`。
+
+当前默认范围是 `frontend-functional-mvp`：只分析前端上下文，只生成
+`functional` 类型测试，最多覆盖 3 个模块、生成 8 个测试点和 10 条测试用例，
+每条用例最多 5 个步骤。后端、API、异常、边界和权限覆盖暂列为范围外内容，
+Reviewer 不应因这些未覆盖项扣分。完整项目模式所支持的测试类型仍限定为
+`functional`、`exception`、`boundary`、`permission`、`api`、`ui`，优先级仅允许
+`P0`、`P1`、`P2`。
 
 ## 安全边界
 
@@ -146,6 +186,19 @@ python -m pytest
 
 测试使用 pytest 临时目录构造微型全栈 fixture，不默认读取真实 RealWorld。覆盖 workspace 越界、路径穿越、敏感文件、大文件、artifact 隔离、结构扫描、成功流程和失败轨迹保留。
 
+## 开发日志
+
+结构化日志源文件位于 `docs/development_log_entries.yaml`，Word 版本位于
+`docs/AI_Testing_Workbench_开发日志.docx`。每次修改代码、配置、测试或文档后，
+同步更新 YAML 并重新生成 Word 文档：
+
+```powershell
+python scripts/generate_development_log.py
+```
+
+Word 日志记录每次改动的目的、涉及文件、产出、验证结果和总结，不记录 API Key、
+完整 Prompt、完整模型响应或敏感源码。
+
 ## 当前范围
 
-当前没有 Test Designer、Test Reviewer、Review 循环、FastAPI、Streamlit、自动执行测试、Shell 工具或源码编辑能力。
+当前没有 HTML 测试报告、FastAPI、Streamlit、自动执行测试、Shell 工具或源码编辑能力。

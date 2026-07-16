@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import yaml
+
 from testing_workbench.config import load_settings
 
 
@@ -39,4 +41,18 @@ artifacts:
     assert settings.model.model == "deepseek-test"
     assert settings.llm.timeout_seconds == 240
     assert settings.llm.max_retries == 1
+    assert settings.review.passing_score == 85
+    assert settings.review.max_revisions == 2
     assert "sk-test-secret" not in repr(settings.model)
+
+
+def test_repository_config_uses_frontend_functional_mvp():
+    config_path = Path(__file__).resolve().parents[1] / "config" / "default.yaml"
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+
+    assert config["test_design"]["scope_name"] == "frontend-functional-mvp"
+    assert config["test_design"]["layers"] == ["frontend"]
+    assert config["test_design"]["test_types"] == ["functional"]
+    assert config["test_design"]["max_test_points"] == 8
+    assert config["test_design"]["max_test_cases"] == 10
+    assert config["review"]["max_revisions"] == 1

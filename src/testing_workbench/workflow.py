@@ -13,6 +13,7 @@ from testing_workbench.context_builder import build_project_context
 from testing_workbench.llm import LLMConfigurationError, TextLLM
 from testing_workbench.scanner import scan_project
 from testing_workbench.schemas import ProjectSummary
+from testing_workbench.schemas import ReviewReport, TestCaseSet, TestPointSet, TestScope
 from testing_workbench.security import (
     ensure_separate_roots,
     sanitize_project_name,
@@ -20,6 +21,9 @@ from testing_workbench.security import (
 )
 from testing_workbench.state import TestingState
 from testing_workbench.summary_renderer import render_project_summary_markdown
+from testing_workbench.review_renderer import render_review_report_markdown
+from testing_workbench.test_designer import design_tests
+from testing_workbench.test_reviewer import review_tests
 from testing_workbench.trajectory import initialize_run_files, read_run, track_step
 from testing_workbench.workspace_tools import WorkspaceTools
 
@@ -27,6 +31,10 @@ from testing_workbench.workspace_tools import WorkspaceTools
 def _new_run_id() -> str:
     stamp = datetime.now().strftime("run_%Y%m%d_%H%M%S")
     return f"{stamp}_{uuid4().hex[:8]}"
+
+
+def _test_scope(settings: Settings) -> TestScope:
+    return TestScope.model_validate(settings.test_design.model_dump(mode="json"))
 
 
 def initialize_run_node(state: TestingState) -> dict:
@@ -83,6 +91,7 @@ def build_project_context_node(state: TestingState, settings: Settings) -> dict:
         max_files=settings.context.max_files,
         max_chars_per_file=settings.context.max_chars_per_file,
         max_total_chars=settings.context.max_total_chars,
+        layers=settings.test_design.layers,
     )
     return {
         "project_context": context.model_dump(mode="json"),
@@ -142,6 +151,109 @@ def write_summary_artifacts_node(state: TestingState, settings: Settings) -> dic
     }
 
 
+@track_step("design_tests")
+def design_tests_node(state: TestingState, llm: TextLLM | None) -> dict:
+    if llm is None:
+        raise LLMConfigurationError("an LLM client must be injected to design tests")
+    revision_count = state.get("revision_count", 0)
+    report = state.get("review_report", {})
+    result = design_tests(
+        state["project_scan"],
+        state["project_context"],
+        state["project_summary"],
+        revision_count=revision_count,
+        revision_instructions=report.get("revision_instructions", []),
+        previous_test_points=state.get("test_points"),
+        previous_test_cases=state.get("test_cases"),
+        test_scope=state["test_scope"],
+        llm=llm,
+    )
+    return {
+        "test_points": TestPointSet(test_points=result.test_points).model_dump(mode="json"),
+        "test_cases": TestCaseSet(test_cases=result.test_cases).model_dump(mode="json"),
+        "revision_count": revision_count,
+        "status": "running",
+        "current_step": "design_tests",
+    }
+
+
+@track_step("review_tests")
+def review_tests_node(
+    state: TestingState,
+    settings: Settings,
+    llm: TextLLM | None,
+) -> dict:
+    if llm is None:
+        raise LLMConfigurationError("an LLM client must be injected to review tests")
+    report = review_tests(
+        state["project_context"],
+        state["project_summary"],
+        state["test_points"],
+        state["test_cases"],
+        revision_count=state.get("revision_count", 0),
+        passing_score=settings.review.passing_score,
+        test_scope=state["test_scope"],
+        llm=llm,
+    )
+    return {
+        "review_report": report.model_dump(mode="json"),
+        "revision_count": state.get("revision_count", 0),
+        "status": "running",
+        "current_step": "review_tests",
+    }
+
+
+@track_step("prepare_revision")
+def prepare_revision_node(state: TestingState, settings: Settings) -> dict:
+    revision_count = state.get("revision_count", 0) + 1
+    if revision_count > settings.review.max_revisions:
+        raise ValueError("revision_count exceeded configured maximum")
+    return {
+        "revision_count": revision_count,
+        "status": "running",
+        "current_step": "prepare_revision",
+    }
+
+
+def route_after_review(state: TestingState, settings: Settings) -> str:
+    report = ReviewReport.model_validate(state["review_report"])
+    if report.coverage_score >= settings.review.passing_score:
+        return "finish"
+    if state.get("revision_count", 0) < settings.review.max_revisions:
+        return "revise"
+    return "finish"
+
+
+@track_step("write_test_artifacts")
+def write_test_artifacts_node(state: TestingState, settings: Settings) -> dict:
+    del settings
+    run_directory = Path(state["run_directory"])
+    points = TestPointSet.model_validate(state["test_points"])
+    cases = TestCaseSet.model_validate(state["test_cases"])
+    report = ReviewReport.model_validate(state["review_report"])
+    write_artifact(run_directory, "test_points.json", points.model_dump(mode="json"))
+    write_artifact(run_directory, "test_cases.json", cases.model_dump(mode="json"))
+    write_artifact(run_directory, "review_report.json", report.model_dump(mode="json"))
+    write_artifact(
+        run_directory,
+        "review_report.md",
+        render_review_report_markdown(report),
+    )
+    generated = [
+        *state.get("generated_files", []),
+        "test_points.json",
+        "test_cases.json",
+        "review_report.json",
+        "review_report.md",
+    ]
+    return {
+        "generated_files": generated,
+        "revision_count": state.get("revision_count", 0),
+        "status": "running",
+        "current_step": "write_test_artifacts",
+    }
+
+
 @track_step("finalize_run")
 def finalize_run_node(state: TestingState, settings: Settings) -> dict:
     del settings
@@ -149,6 +261,7 @@ def finalize_run_node(state: TestingState, settings: Settings) -> dict:
         "status": "completed",
         "current_step": "finalize_run",
         "generated_files": list(state.get("generated_files", [])),
+        "revision_count": state.get("revision_count", 0),
     }
 
 
@@ -172,6 +285,17 @@ def build_workflow(settings: Settings, llm: TextLLM | None = None):
         "write_summary_artifacts",
         lambda state: write_summary_artifacts_node(state, settings),
     )
+    graph.add_node("design_tests", lambda state: design_tests_node(state, llm))
+    graph.add_node(
+        "review_tests", lambda state: review_tests_node(state, settings, llm)
+    )
+    graph.add_node(
+        "prepare_revision", lambda state: prepare_revision_node(state, settings)
+    )
+    graph.add_node(
+        "write_test_artifacts",
+        lambda state: write_test_artifacts_node(state, settings),
+    )
     graph.add_node("finalize_run", lambda state: finalize_run_node(state, settings))
     graph.add_edge(START, "initialize_run")
     graph.add_edge("initialize_run", "validate_workspace")
@@ -180,7 +304,15 @@ def build_workflow(settings: Settings, llm: TextLLM | None = None):
     graph.add_edge("build_project_context", "write_context_artifacts")
     graph.add_edge("write_context_artifacts", "analyze_project")
     graph.add_edge("analyze_project", "write_summary_artifacts")
-    graph.add_edge("write_summary_artifacts", "finalize_run")
+    graph.add_edge("write_summary_artifacts", "design_tests")
+    graph.add_edge("design_tests", "review_tests")
+    graph.add_conditional_edges(
+        "review_tests",
+        lambda state: route_after_review(state, settings),
+        {"revise": "prepare_revision", "finish": "write_test_artifacts"},
+    )
+    graph.add_edge("prepare_revision", "design_tests")
+    graph.add_edge("write_test_artifacts", "finalize_run")
     graph.add_edge("finalize_run", END)
     return graph.compile()
 
@@ -202,8 +334,10 @@ def run_workflow(
         "workspace_path": raw_workspace,
         "project_name": project_name,
         "run_directory": str(run_directory),
+        "test_scope": _test_scope(settings).model_dump(mode="json"),
         "status": "pending",
         "current_step": "",
+        "revision_count": 0,
         "generated_files": [],
         "errors": [],
     }

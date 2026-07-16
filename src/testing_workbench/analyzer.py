@@ -58,7 +58,7 @@ def validate_source_references(
         )
 
 
-def _bounded_manifest(
+def bounded_project_manifest(
     project_manifest: dict[str, Any],
     project_context: ProjectContext,
 ) -> dict[str, Any]:
@@ -94,6 +94,12 @@ def _bounded_manifest(
         },
         key=str.casefold,
     )
+    evidence_text = "\n".join(item.content for item in project_context.files).casefold()
+    data["detected_frameworks"] = [
+        framework
+        for framework in data["detected_frameworks"]
+        if framework.casefold() in evidence_text
+    ]
     return data
 
 
@@ -104,7 +110,7 @@ def _user_prompt(project_manifest: dict[str, Any], project_context: ProjectConte
     )
     payload = {
         "allowed_source_paths": allowed_paths,
-        "project_manifest": _bounded_manifest(project_manifest, project_context),
+        "project_manifest": bounded_project_manifest(project_manifest, project_context),
         "project_context": project_context.model_dump(mode="json"),
     }
     return (

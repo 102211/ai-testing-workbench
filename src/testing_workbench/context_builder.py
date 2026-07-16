@@ -89,6 +89,26 @@ def _prioritized_candidates(
     return planned
 
 
+def _filter_groups_by_layers(
+    groups: list[tuple[list[str], str]],
+    layers: list[str] | None,
+) -> list[tuple[list[str], str]]:
+    if not layers or set(layers) == {"frontend", "backend"}:
+        return groups
+    selected = set(layers)
+
+    def included(path: str) -> bool:
+        if "/" not in path:
+            return True
+        first = PurePosixPath(path).parts[0].casefold()
+        return first in selected
+
+    return [
+        ([path for path in candidates if included(path)], reason)
+        for candidates, reason in groups
+    ]
+
+
 def build_project_context(
     project_scan: ProjectScan | dict,
     tools: WorkspaceTools,
@@ -96,6 +116,7 @@ def build_project_context(
     max_files: int = 20,
     max_chars_per_file: int = 5_000,
     max_total_chars: int = 40_000,
+    layers: list[str] | None = None,
 ) -> ProjectContext:
     """Select and read bounded source context using deterministic priorities."""
 
@@ -117,7 +138,7 @@ def build_project_context(
     warnings: list[str] = []
     total = 0
 
-    groups = _candidate_groups(scan, safe_files)
+    groups = _filter_groups_by_layers(_candidate_groups(scan, safe_files), layers)
     for path, reason in _prioritized_candidates(groups):
         if path in seen or path not in safe_paths:
             continue

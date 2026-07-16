@@ -48,6 +48,7 @@ class TextLLM(Protocol):
         system_prompt: str | None = None,
         temperature: float | None = None,
         timeout_seconds: float | None = None,
+        max_tokens: int | None = None,
     ) -> LLMCallResult:
         """Return plain model text without provider-specific structured output."""
 
@@ -101,6 +102,7 @@ class DeepSeekLLM:
         system_prompt: str | None = None,
         temperature: float | None = None,
         timeout_seconds: float | None = None,
+        max_tokens: int | None = None,
     ) -> LLMCallResult:
         if not self._api_key:
             raise LLMConfigurationError("DEEPSEEK_API_KEY is required")
@@ -114,6 +116,8 @@ class DeepSeekLLM:
         request_options: dict[str, Any] = {"model": self.model, "messages": messages}
         if temperature is not None:
             request_options["temperature"] = temperature
+        if max_tokens is not None:
+            request_options["max_tokens"] = max_tokens
 
         try:
             client = self._get_client()
@@ -177,6 +181,7 @@ class FakeLLM:
         system_prompt: str | None = None,
         temperature: float | None = None,
         timeout_seconds: float | None = None,
+        max_tokens: int | None = None,
     ) -> LLMCallResult:
         self.calls.append(
             {
@@ -184,6 +189,7 @@ class FakeLLM:
                 "system_prompt": system_prompt,
                 "temperature": temperature,
                 "timeout_seconds": timeout_seconds,
+                "max_tokens": max_tokens,
             }
         )
         if not self._responses:

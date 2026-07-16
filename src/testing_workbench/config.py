@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from dotenv import load_dotenv
@@ -63,6 +63,40 @@ class LLMConfig(BaseModel):
     max_retries: int = Field(default=2, ge=0, le=5)
 
 
+class ReviewConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    passing_score: int = Field(default=85, ge=1, le=100)
+    max_revisions: int = Field(default=2, ge=0, le=2)
+
+
+class TestDesignConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    scope_name: str = "full-project"
+    layers: list[Literal["frontend", "backend"]] = Field(
+        default_factory=lambda: ["frontend", "backend"], min_length=1
+    )
+    test_types: list[
+        Literal["functional", "exception", "boundary", "permission", "api", "ui"]
+    ] = Field(
+        default_factory=lambda: [
+            "functional",
+            "exception",
+            "boundary",
+            "permission",
+            "api",
+            "ui",
+        ],
+        min_length=1,
+    )
+    max_modules: int = Field(default=10, gt=0, le=20)
+    max_test_points: int = Field(default=30, gt=0, le=50)
+    max_test_cases: int = Field(default=30, gt=0, le=50)
+    max_steps_per_case: int = Field(default=10, gt=0, le=20)
+    max_output_tokens: int = Field(default=4096, gt=0, le=8192)
+
+
 class ArtifactsConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -109,6 +143,8 @@ class Settings(BaseModel):
     scanner: ScannerConfig
     context: ContextConfig = Field(default_factory=ContextConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
+    review: ReviewConfig = Field(default_factory=ReviewConfig)
+    test_design: TestDesignConfig = Field(default_factory=TestDesignConfig)
     artifacts: ArtifactsConfig
     model: ModelConfig
     project_root: Path

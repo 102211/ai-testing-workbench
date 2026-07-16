@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 Certainty = Literal["observed", "inferred", "unknown"]
@@ -49,8 +49,8 @@ class ProjectContext(BaseModel):
 class SourceReference(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    path: str
-    reason: str
+    path: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
 
 
 class EvidenceItem(BaseModel):
@@ -138,3 +138,110 @@ class ProjectSummary(BaseModel):
     permission_rules: list[PermissionRule] = Field(default_factory=list)
     risk_areas: list[RiskArea] = Field(default_factory=list)
     source_references: list[SourceReference] = Field(default_factory=list)
+
+
+TestType = Literal["functional", "exception", "boundary", "permission", "api", "ui"]
+Priority = Literal["P0", "P1", "P2"]
+
+
+class TestPoint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    point_id: str = Field(min_length=4)
+    module: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    test_type: TestType
+    priority: Priority
+    source_references: list[SourceReference]
+
+    @field_validator("point_id")
+    @classmethod
+    def point_id_must_use_prefix(cls, value: str) -> str:
+        if not value.startswith("TP-"):
+            raise ValueError("point_id must start with TP-")
+        return value
+
+
+class TestCase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: str = Field(min_length=4)
+    module: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    priority: Priority
+    test_type: TestType
+    precondition: str = Field(min_length=1)
+    steps: list[str] = Field(min_length=1)
+    expected_result: str = Field(min_length=1)
+    source_references: list[SourceReference] = Field(min_length=1)
+
+    @field_validator("case_id")
+    @classmethod
+    def case_id_must_use_prefix(cls, value: str) -> str:
+        if not value.startswith("TC-"):
+            raise ValueError("case_id must start with TC-")
+        return value
+
+    @field_validator("steps")
+    @classmethod
+    def steps_must_not_be_blank(cls, value: list[str]) -> list[str]:
+        if any(not step.strip() for step in value):
+            raise ValueError("test steps cannot be blank")
+        return value
+
+
+class TestDesignResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    test_points: list[TestPoint] = Field(min_length=1)
+    test_cases: list[TestCase] = Field(min_length=1)
+
+
+class TestPointSet(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    test_points: list[TestPoint] = Field(min_length=1)
+
+
+class TestCaseSet(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    test_cases: list[TestCase] = Field(min_length=1)
+
+
+class InvalidSourceReference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: str = Field(min_length=1)
+    path: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+
+
+class TestScope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    scope_name: str = Field(min_length=1)
+    layers: list[Literal["frontend", "backend"]] = Field(min_length=1)
+    test_types: list[TestType] = Field(min_length=1)
+    max_modules: int = Field(gt=0)
+    max_test_points: int = Field(gt=0)
+    max_test_cases: int = Field(gt=0)
+    max_steps_per_case: int = Field(gt=0)
+    max_output_tokens: int = Field(gt=0, le=8192)
+
+
+class ReviewReport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    coverage_score: int = Field(ge=0, le=100)
+    passed: bool
+    missing_modules: list[str] = Field(default_factory=list)
+    missing_scenarios: list[str] = Field(default_factory=list)
+    duplicate_case_ids: list[str] = Field(default_factory=list)
+    duplicate_point_ids: list[str] = Field(default_factory=list)
+    duplicate_cases: list[str] = Field(default_factory=list)
+    invalid_source_references: list[InvalidSourceReference] = Field(default_factory=list)
+    revision_instructions: list[str] = Field(default_factory=list)
+    revision_count: int = Field(default=0, ge=0, le=2)
+    scope: TestScope | None = None
+    out_of_scope: list[str] = Field(default_factory=list)

@@ -98,3 +98,23 @@ def test_context_builder_keeps_frontend_and_backend_coverage(project_environment
     assert "frontend/src/routes/Home.jsx" in paths
     assert "frontend/src/components/Nav.jsx" in paths
     assert "frontend/src/services/api.js" in paths
+
+
+def test_context_builder_can_limit_evidence_to_frontend(project_environment):
+    settings, workspace, _, _ = project_environment
+    tools = make_tools(settings, workspace)
+
+    context = build_project_context(
+        scan_project(tools),
+        tools,
+        max_files=12,
+        max_chars_per_file=4_000,
+        max_total_chars=20_000,
+        layers=["frontend"],
+    )
+    paths = {item.path for item in context.files}
+
+    assert "frontend/package.json" in paths
+    assert "frontend/src/routes/Home.jsx" in paths
+    assert "frontend/src/components/Nav.jsx" in paths
+    assert not any(path.startswith("backend/") for path in paths)

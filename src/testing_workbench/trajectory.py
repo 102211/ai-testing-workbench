@@ -21,10 +21,12 @@ def initialize_run_files(state: TestingState) -> None:
         "run_id": state["run_id"],
         "project_name": state["project_name"],
         "workspace_path": state["workspace_path"],
+        "test_scope": state.get("test_scope", {}),
         "status": "running",
         "current_step": "initialize_run",
         "started_at": utc_now(),
         "finished_at": None,
+        "revision_count": state.get("revision_count", 0),
         "generated_files": ["run.json", "trajectory.jsonl"],
     }
     atomic_write_json(run_directory / "run.json", run_record)
@@ -78,8 +80,22 @@ def _summary(node: str, result: dict[str, Any]) -> str:
         return "Project manifest and bounded context written"
     if node == "write_summary_artifacts":
         return "Validated project summary artifacts written"
+    if node == "design_tests":
+        revision = result.get("revision_count", 0)
+        count = len(result.get("test_cases", {}).get("test_cases", []))
+        return f"Design round {revision}: generated {count} scoped test cases"
+    if node == "review_tests":
+        report = result.get("review_report", {})
+        return (
+            f"Review round {result.get('revision_count', 0)}: "
+            f"score {report.get('coverage_score', 0)}, passed {report.get('passed', False)}"
+        )
+    if node == "prepare_revision":
+        return f"Revision {result.get('revision_count', 0)} triggered"
+    if node == "write_test_artifacts":
+        return f"Final test assets written after {result.get('revision_count', 0)} revisions"
     if node == "finalize_run":
-        return "Run completed"
+        return f"Run completed after {result.get('revision_count', 0)} revisions"
     return f"{node} completed"
 
 
@@ -142,12 +158,22 @@ def track_step(node_name: str) -> Callable[[Callable[..., dict[str, Any]]], Call
                 _write_execution_summary(run_directory)
                 generated = [*generated, "execution_summary.json"]
                 result["generated_files"] = generated
+            run_updates = {
+                "status": status,
+                "current_step": node_name,
+                "generated_files": generated,
+                "finished_at": utc_now() if status == "completed" else None,
+            }
+            if "revision_count" in result:
+                run_updates["revision_count"] = result["revision_count"]
+            if "review_report" in result:
+                run_updates["coverage_score"] = result["review_report"].get(
+                    "coverage_score"
+                )
+                run_updates["review_passed"] = result["review_report"].get("passed")
             update_run(
                 run_directory,
-                status=status,
-                current_step=node_name,
-                generated_files=generated,
-                finished_at=utc_now() if status == "completed" else None,
+                **run_updates,
             )
             return result
 

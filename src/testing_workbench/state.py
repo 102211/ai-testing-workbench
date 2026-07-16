@@ -15,5 +15,10 @@ class TestingState(TypedDict, total=False):
     project_scan: dict[str, Any]
     project_context: dict[str, Any]
     project_summary: dict[str, Any]
+    test_points: dict[str, Any]
+    test_cases: dict[str, Any]
+    review_report: dict[str, Any]
+    test_scope: dict[str, Any]
+    revision_count: int
     generated_files: list[str]
     errors: list[dict[str, Any]]

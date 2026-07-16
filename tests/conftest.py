@@ -126,3 +126,52 @@ def valid_summary_payload():
         "risk_areas": [],
         "source_references": [reference],
     }
+
+
+@pytest.fixture
+def valid_design_payload():
+    reference = {
+        "path": "backend/routes/users.js",
+        "reason": "Defines the observed login route used by this test",
+    }
+    return {
+        "test_points": [
+            {
+                "point_id": "TP-LOGIN-001",
+                "module": "User login",
+                "title": "Valid login request",
+                "test_type": "functional",
+                "priority": "P0",
+                "source_references": [reference],
+            }
+        ],
+        "test_cases": [
+            {
+                "case_id": "TC-LOGIN-001",
+                "module": "User login",
+                "title": "Login route accepts a valid request",
+                "priority": "P0",
+                "test_type": "api",
+                "precondition": "A registered user exists",
+                "steps": ["Send a valid request to the observed login route"],
+                "expected_result": "The route returns a successful login response",
+                "source_references": [reference],
+            }
+        ],
+    }
+
+
+@pytest.fixture
+def passing_review_payload():
+    return {
+        "coverage_score": 90,
+        "passed": True,
+        "missing_modules": [],
+        "missing_scenarios": [],
+        "duplicate_case_ids": [],
+        "duplicate_point_ids": [],
+        "duplicate_cases": [],
+        "invalid_source_references": [],
+        "revision_instructions": [],
+        "revision_count": 0,
+    }

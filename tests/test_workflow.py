@@ -18,10 +18,18 @@ def snapshot_files(root: Path) -> dict[str, bytes]:
 def test_minimal_workflow_completes_without_modifying_workspace(
     project_environment,
     valid_summary_payload,
+    valid_design_payload,
+    passing_review_payload,
 ):
     settings, workspace, _, _ = project_environment
     before = snapshot_files(workspace)
-    llm = FakeLLM(json.dumps(valid_summary_payload))
+    llm = FakeLLM(
+        [
+            json.dumps(valid_summary_payload),
+            json.dumps(valid_design_payload),
+            json.dumps(passing_review_payload),
+        ]
+    )
     state = run_workflow(settings, workspace, llm=llm)
     after = snapshot_files(workspace)
 
@@ -34,10 +42,15 @@ def test_minimal_workflow_completes_without_modifying_workspace(
     assert (run_directory / "project_context.json").is_file()
     assert (run_directory / "project_summary.json").is_file()
     assert (run_directory / "project_summary.md").is_file()
+    assert (run_directory / "test_points.json").is_file()
+    assert (run_directory / "test_cases.json").is_file()
+    assert (run_directory / "review_report.json").is_file()
+    assert (run_directory / "review_report.md").is_file()
     assert (run_directory / "execution_summary.json").is_file()
     record = json.loads((run_directory / "run.json").read_text(encoding="utf-8"))
     assert record["status"] == "completed"
-    assert len(llm.calls) == 1
+    assert state["revision_count"] == 0
+    assert len(llm.calls) == 3
 
 
 def test_failed_validation_keeps_run_record(project_environment, tmp_path: Path):
