@@ -17,3 +17,10 @@
 - 回答项目现状之前，应先检查实际文件，不要只依赖历史总结。
 - 除非用户明确要求，否则不要修改 `PROJECT_CONTEXT.md`。
 - 对不确定的信息，应明确说明或询问用户，不要自行补全。
+
+## Word 开发日志
+
+- 每次修改源码、配置、测试或项目文档时，都要同步更新 `docs/development_log_entries.yaml`。
+- 日志只记录实际完成的改动、改动目的、产出、验证结果和总结，不记录未确认方案。
+- 更新 YAML 后运行 `python scripts/generate_development_log.py`，重新生成 `docs/AI_Testing_Workbench_开发日志.docx`。
+- 提交或交付前确认 YAML 与 Word 文档内容一致，且日志中不包含 API Key、完整 Prompt、完整模型响应或敏感源码。

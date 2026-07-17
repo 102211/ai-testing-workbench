@@ -1,0 +1,121 @@
+metadata:
+  title: AI Testing Workbench 开发日志
+  project: ai-testing-workbench
+  purpose: 记录已经实际完成的代码、配置、测试和文档变更，以及每次变更的目的、产出、验证结果和总结。
+  confidentiality: 不记录 API Key、完整 Prompt、完整模型响应或敏感源码。
+
+entries:
+  - date: 2026-07-15 至 2026-07-16
+    title: 日志启用前的项目历史基线
+    status: 已完成并验证
+    objective: 建立安全、只读、可审计的 AI Testing Workbench，并逐步接入项目分析与测试设计能力。
+    changes:
+      - area: 第一版安全扫描骨架
+        change: 建立 Workspace 校验、只读文件工具、Project Scanner、Artifact 写入、trajectory 和最小 LangGraph 工作流。
+        purpose: 在接入模型前先验证路径安全、只读边界和确定性扫描闭环。
+      - area: 第二版阶段一 LLM 基础设施
+        change: 增加 DeepSeek 配置、OpenAI 兼容客户端、普通 JSON Parser、Pydantic 本地校验和 FakeLLM。
+        purpose: 在不使用 response_format 或 with_structured_output 的前提下安全调用模型。
+      - area: 第二版阶段二项目分析
+        change: 增加 Context Builder、Project Analyzer、来源路径校验以及确定性项目摘要 Markdown。
+        purpose: 只依据受限源码上下文分析项目结构和业务能力。
+      - area: 超时与上下文治理
+        change: 将模型超时调整为 180 秒、SDK 重试限制为 2 次，缩小 Context，并在模型调用前保存 manifest 和 context。
+        purpose: 提高真实 DeepSeek 调用的稳定性，并在失败时保留诊断资产。
+      - area: 第二版阶段三测试设计循环
+        change: 增加 Test Designer、Test Reviewer、最多两轮修订的 LangGraph 条件循环、测试资产与 Review 报告。
+        purpose: 生成测试点和测试用例，并通过 Reviewer 闭环补充覆盖缺口。
+    outputs:
+      - project_manifest.json、project_context.json、project_summary.json 和 project_summary.md。
+      - test_points.json、test_cases.json、review_report.json 和 review_report.md。
+      - run.json、trajectory.jsonl 和 execution_summary.json。
+    verification:
+      - 第一至第三阶段 Mock LLM 与安全回归测试曾达到 33 passed。
+      - Project Analyzer 的真实 DeepSeek 链路已成功生成项目摘要。
+      - RealWorld 被测项目保持只读，扫描后只保留运行前已有的 package.json 与 package-lock.json 修改。
+    summary: 项目已具备安全扫描、受限上下文分析、测试设计和 Reviewer 修订循环，但完整测试资产修订曾因 8192 输出 Token 上限发生截断。
+
+  - date: 2026-07-16
+    title: Frontend Functional MVP 范围收敛与 Word 开发日志
+    status: 已完成并验证
+    objective: 先以低 Token 成本跑通前端功能测试工作流，并建立以后每次代码变更都持续更新的 Word 开发日志。
+    changes:
+      - area: config/default.yaml
+        change: 将真实 Context 限制调整为 12 个文件、单文件 4000 字符、总计 20000 字符；Review 最大修订次数调整为 1。
+        purpose: 降低真实模型输入规模和重复修订成本。
+      - area: Test Design Scope
+        change: 增加 frontend-functional-mvp 配置，只允许 frontend 层和 functional 类型，最多 3 个模块、8 个测试点、10 条用例、每条 5 步和 4096 输出 Token。
+        purpose: 防止一次生成几十条用例并再次撞到 DeepSeek 8192 Token 输出上限。
+      - area: Context Builder 与 Analyzer
+        change: Context Builder 支持按 frontend/backend 层过滤候选文件；Analyzer 的框架清单只保留在 Context 内容中有证据的框架。
+        purpose: 确保前端 MVP 不把后端文件或无证据框架送入后续模型分析。
+      - area: Test Designer
+        change: Designer 接收 test_scope，Prompt 明确只能返回完整 test_points/test_cases，禁止 patch 和说明字段；Python 本地过滤范围并执行数量、步骤和输出 Token 上限。
+        purpose: 固定模型输出契约并控制测试资产规模。
+      - area: Test Reviewer
+        change: Reviewer 按 test_scope 计算覆盖率，并在报告中记录 scope 与 out_of_scope。
+        purpose: 避免只测前端功能时因后端、API、权限或边界场景未覆盖而错误扣分。
+      - area: LLM 客户端
+        change: 文本调用接口增加可选 max_tokens，并由 Designer 和 Reviewer传入受控输出预算。
+        purpose: 从请求层限制模型输出长度和 Token 消耗。
+      - area: 测试
+        change: 增加前端 Context 过滤、仓库 MVP 配置、Designer scope 与输出预算测试，并保留 full-project 两轮循环 Mock 测试。
+        purpose: 同时验证真实 MVP 范围和原有循环边界没有回归。
+      - area: 开发日志工程
+        change: 增加 YAML 日志源、Word 生成脚本、AGENTS.md 持续更新约定，并将 README 的配置、流程范围和使用说明同步到当前 MVP。
+        purpose: 让每次变更都有可审查源数据和可交付的 Word 日志。
+    outputs:
+      - 默认真实运行范围变为 frontend-functional-mvp。
+      - Review Report 明确区分 scope 与 out_of_scope。
+      - docs/AI_Testing_Workbench_开发日志.docx。
+      - scripts/generate_development_log.py。
+    verification:
+      - 相关配置、Context、Designer、Reviewer、工作流和 LLM 专项测试 21 passed。
+      - 完整 pytest 回归 37 passed，其中包含 Word 文档生成、可读取、标题与改动表格结构验证。
+      - Python compileall 检查通过，源码、测试和日志生成脚本均可编译。
+      - 不执行 RealWorld 源码修改，不在日志中记录任何 API Key 或完整模型内容。
+    summary: 真实工作流由全项目测试设计收敛为前端功能 MVP，用较小 Context、较少用例和一次修订验证端到端合理性；完整项目覆盖留待后续阶段逐步扩展。
+
+  - date: 2026-07-17
+    title: v0.2.0 第四阶段离线 HTML 测试报告与最终 Artifact
+    status: 已完成并验证
+    objective: 在不扩大前端功能性 MVP 范围、不增加 LLM 调用的前提下，生成可直接打开的安全离线 HTML 报告，并完成 Artifact 一致性、完整回归和真实 RealWorld 验收。
+    changes:
+      - area: src/testing_workbench/html_renderer.py
+        change: 新增基于 Python 标准库 string.Template 与 html.escape 的确定性 HTML Renderer，展示运行信息、测试范围、动态统计、Review、测试点、测试用例、来源依据和原生 JavaScript 筛选。
+        purpose: 将已经通过 Pydantic 校验的 JSON 测试资产转换为可离线查看的报告，不让模型生成 HTML。
+      - area: HTML 安全边界
+        change: 所有动态文本和属性统一进行 HTML 转义；不把模型数据插入 JavaScript，不使用 innerHTML，不生成动态链接，并通过 CSP 禁止网络、图片、字体和连接资源。
+        purpose: 防止 script、img onerror、属性注入和 JavaScript URL 等项目或模型文本被浏览器执行。
+      - area: LangGraph Workflow
+        change: 在 write_test_artifacts 与 finalize_run 之间增加 generate_html_report 节点；节点只接收 State 中已校验数据，写入 test_cases.html，并记录用例数、测试点数、模块数和输出文件名摘要。
+        purpose: 保证 HTML 在最终完成前生成，并由现有 track_step 自动记录开始、完成和失败事件。
+      - area: Artifact 与 Execution Summary
+        change: test_cases.html 仅在成功写入后加入 generated_files；execution_summary.json 新增最终生成文件清单，并与 run.json 和实际目录保持一致。
+        purpose: 避免记录不存在的文件，并使最终交付物可以确定性核对。
+      - area: 版本与文档
+        change: Workbench 版本从 0.1.0 更新为 0.2.0；README 增加 HTML 节点、文件说明、打开方式和当前范围；Word 日志模板增加已知限制区域；忽略 Word 打开时产生的临时锁文件。
+        purpose: 让版本、真实能力、使用说明和开发交接保持一致。
+      - area: 自动化测试
+        change: 新增 4 个 Renderer 测试和 2 个工作流安全/失败测试，并扩展原完整工作流测试的 HTML、trajectory、文件清单和 LLM 调用次数断言。
+        purpose: 覆盖内容、统计、筛选、离线依赖、XSS 转义、失败记录、密钥隔离和端到端 Artifact 一致性。
+    outputs:
+      - 每次成功运行新增 test_cases.html。
+      - run.json、execution_summary.json 与实际运行目录具有一致的生成文件清单。
+      - HTML 内含测试范围、模块/优先级/类型统计、Review、测试点、测试用例和来源依据。
+      - AI Testing Workbench 包版本为 0.2.0。
+    verification:
+      - 完整 pytest 回归为 43 passed，原有 37 个测试全部继续通过。
+      - 真实 RealWorld 运行 run_20260717_152738_7d75f5f2 状态为 completed，current_step 为 finalize_run，revision_count 为 0。
+      - 真实运行生成 7 个测试点、7 条测试用例、3 个测试模块，Reviewer 得分 85 且 passed=true。
+      - 用户授权的第二次真实运行 run_20260717_153343_1dfb774d 同样 completed，生成 8 个测试点、10 条测试用例、3 个测试模块，Reviewer 得分 90 且 passed=true，revision_count 为 0。
+      - HTML 中的测试点、测试用例、Reviewer 得分和来源原因与 JSON 一致，不包含外部 HTTP/HTTPS 资源。
+      - generate_html_report trajectory 完成事件存在；HTML 节点不接收 LLM，Mock 通过流程仍然只有 Analyzer、Designer、Reviewer 3 次调用。
+      - 真实 API Key 和环境变量名均未出现在运行生成物中。
+      - RealWorld 验收前后 Git 状态一致，始终只有运行前已有的 package.json 与 package-lock.json 修改。
+    known_limitations:
+      - 当前仅覆盖前端功能性测试，不包含后端 API、权限、边界、安全、数据库或自动化执行。
+      - HTML 是静态测试资产报告，不会启动 RealWorld、执行测试步骤或收集真实测试结果。
+      - HTML 在 finalize_run 前生成，因此页面展示的是报告生成时运行状态；最终完成状态以同目录 run.json 为准。
+      - Reviewer 原始 missing_scenarios 可能包含范围外建议，HTML 会明确标注这些建议不等同于当前缺陷。
+    summary: v0.2.0 已在保持现有 Token 和测试范围不变的情况下完成安全、离线、可搜索的 HTML 测试报告，并通过 Mock 全回归与真实 RealWorld 端到端验收；本阶段没有扩展第五阶段能力。

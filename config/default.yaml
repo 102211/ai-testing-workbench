@@ -27,6 +27,39 @@ scanner:
     - "*.dump"
     - "*.mdb"
     - "*.accdb"
+    - "credentials.json"
+    - "credentials.yaml"
+    - "credentials.yml"
+    - "secrets.json"
+    - "secrets.yaml"
+    - "secrets.yml"
+    - "id_rsa"
+    - "id_ed25519"
+
+context:
+  max_files: 12
+  max_chars_per_file: 4000
+  max_total_chars: 20000
+
+llm:
+  timeout_seconds: 180
+  max_retries: 2
+
+review:
+  passing_score: 85
+  max_revisions: 1
+
+test_design:
+  scope_name: frontend-functional-mvp
+  layers:
+    - frontend
+  test_types:
+    - functional
+  max_modules: 3
+  max_test_points: 8
+  max_test_cases: 10
+  max_steps_per_case: 5
+  max_output_tokens: 4096
 
 artifacts:
   root: artifacts
