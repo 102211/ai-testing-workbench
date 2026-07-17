@@ -94,6 +94,14 @@ def _summary(node: str, result: dict[str, Any]) -> str:
         return f"Revision {result.get('revision_count', 0)} triggered"
     if node == "write_test_artifacts":
         return f"Final test assets written after {result.get('revision_count', 0)} revisions"
+    if node == "generate_html_report":
+        metrics = result.get("html_report", {})
+        return (
+            f"Generated {metrics.get('output_filename', 'test_cases.html')} with "
+            f"{metrics.get('test_case_count', 0)} cases, "
+            f"{metrics.get('test_point_count', 0)} points across "
+            f"{metrics.get('module_count', 0)} modules"
+        )
     if node == "finalize_run":
         return f"Run completed after {result.get('revision_count', 0)} revisions"
     return f"{node} completed"
@@ -104,7 +112,10 @@ def _safe_error(exc: Exception, state: TestingState) -> str:
     return message[:300] or type(exc).__name__
 
 
-def _write_execution_summary(run_directory: Path) -> None:
+def _write_execution_summary(
+    run_directory: Path,
+    generated_files: list[str],
+) -> None:
     events: list[dict[str, Any]] = []
     with (run_directory / "trajectory.jsonl").open("r", encoding="utf-8") as log:
         for line in log:
@@ -112,6 +123,7 @@ def _write_execution_summary(run_directory: Path) -> None:
                 events.append(json.loads(line))
     summary = {
         "status": "completed",
+        "generated_files": generated_files,
         "steps": [
             {
                 "node": event["node"],
@@ -155,8 +167,10 @@ def track_step(node_name: str) -> Callable[[Callable[..., dict[str, Any]]], Call
             generated = result.get("generated_files", state.get("generated_files", []))
             status = "completed" if node_name == "finalize_run" else "running"
             if node_name == "finalize_run":
-                _write_execution_summary(run_directory)
-                generated = [*generated, "execution_summary.json"]
+                generated = list(
+                    dict.fromkeys([*generated, "execution_summary.json"])
+                )
+                _write_execution_summary(run_directory, generated)
                 result["generated_files"] = generated
             run_updates = {
                 "status": status,

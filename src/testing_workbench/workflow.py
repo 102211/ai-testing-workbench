@@ -6,10 +6,12 @@ from uuid import uuid4
 
 from langgraph.graph import END, START, StateGraph
 
+from testing_workbench import __version__
 from testing_workbench.artifact_tools import create_run_directory, write_artifact
 from testing_workbench.analyzer import analyze_project
 from testing_workbench.config import Settings
 from testing_workbench.context_builder import build_project_context
+from testing_workbench.html_renderer import render_test_cases_html
 from testing_workbench.llm import LLMConfigurationError, TextLLM
 from testing_workbench.scanner import scan_project
 from testing_workbench.schemas import ProjectSummary
@@ -24,7 +26,7 @@ from testing_workbench.summary_renderer import render_project_summary_markdown
 from testing_workbench.review_renderer import render_review_report_markdown
 from testing_workbench.test_designer import design_tests
 from testing_workbench.test_reviewer import review_tests
-from testing_workbench.trajectory import initialize_run_files, read_run, track_step
+from testing_workbench.trajectory import initialize_run_files, read_run, track_step, utc_now
 from testing_workbench.workspace_tools import WorkspaceTools
 
 
@@ -254,6 +256,50 @@ def write_test_artifacts_node(state: TestingState, settings: Settings) -> dict:
     }
 
 
+@track_step("generate_html_report")
+def generate_html_report_node(state: TestingState, settings: Settings) -> dict:
+    del settings
+    run_directory = Path(state["run_directory"])
+    summary = ProjectSummary.model_validate(state["project_summary"])
+    points = TestPointSet.model_validate(state["test_points"])
+    cases = TestCaseSet.model_validate(state["test_cases"])
+    report = ReviewReport.model_validate(state["review_report"])
+    scope = TestScope.model_validate(state["test_scope"])
+    run_record = read_run(run_directory)
+    modules = {
+        item.module for item in [*points.test_points, *cases.test_cases]
+    }
+    html = render_test_cases_html(
+        run_id=state["run_id"],
+        project_name=state["project_name"],
+        generated_at=utc_now(),
+        run_status=str(run_record.get("status", state.get("status", "running"))),
+        app_version=__version__,
+        project_summary=summary,
+        test_points=points,
+        test_cases=cases,
+        review_report=report,
+        test_scope=scope,
+        revision_count=state.get("revision_count", 0),
+    )
+    write_artifact(run_directory, "test_cases.html", html)
+    generated = list(
+        dict.fromkeys([*state.get("generated_files", []), "test_cases.html"])
+    )
+    return {
+        "generated_files": generated,
+        "html_report": {
+            "test_case_count": len(cases.test_cases),
+            "test_point_count": len(points.test_points),
+            "module_count": len(modules),
+            "output_filename": "test_cases.html",
+        },
+        "revision_count": state.get("revision_count", 0),
+        "status": "running",
+        "current_step": "generate_html_report",
+    }
+
+
 @track_step("finalize_run")
 def finalize_run_node(state: TestingState, settings: Settings) -> dict:
     del settings
@@ -296,6 +342,10 @@ def build_workflow(settings: Settings, llm: TextLLM | None = None):
         "write_test_artifacts",
         lambda state: write_test_artifacts_node(state, settings),
     )
+    graph.add_node(
+        "generate_html_report",
+        lambda state: generate_html_report_node(state, settings),
+    )
     graph.add_node("finalize_run", lambda state: finalize_run_node(state, settings))
     graph.add_edge(START, "initialize_run")
     graph.add_edge("initialize_run", "validate_workspace")
@@ -312,7 +362,8 @@ def build_workflow(settings: Settings, llm: TextLLM | None = None):
         {"revise": "prepare_revision", "finish": "write_test_artifacts"},
     )
     graph.add_edge("prepare_revision", "design_tests")
-    graph.add_edge("write_test_artifacts", "finalize_run")
+    graph.add_edge("write_test_artifacts", "generate_html_report")
+    graph.add_edge("generate_html_report", "finalize_run")
     graph.add_edge("finalize_run", END)
     return graph.compile()
 

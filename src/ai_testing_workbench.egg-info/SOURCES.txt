@@ -13,6 +13,7 @@ src/testing_workbench/artifact_tools.py
 src/testing_workbench/cli.py
 src/testing_workbench/config.py
 src/testing_workbench/context_builder.py
+src/testing_workbench/html_renderer.py
 src/testing_workbench/json_parser.py
 src/testing_workbench/llm.py
 src/testing_workbench/review_renderer.py
@@ -34,6 +35,7 @@ tests/test_analyzer.py
 tests/test_config.py
 tests/test_context_builder.py
 tests/test_development_log.py
+tests/test_html_renderer.py
 tests/test_json_parser.py
 tests/test_llm.py
 tests/test_review_loop.py

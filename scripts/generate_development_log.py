@@ -92,6 +92,11 @@ def generate(source: Path, output: Path) -> None:
         document.add_heading("验证结果", level=2)
         _add_bullets(document, entry.get("verification") or [])
 
+        limitations = entry.get("known_limitations") or []
+        if limitations:
+            document.add_heading("已知限制", level=2)
+            _add_bullets(document, limitations)
+
         document.add_heading("本次总结", level=2)
         document.add_paragraph(entry.get("summary", ""))
 

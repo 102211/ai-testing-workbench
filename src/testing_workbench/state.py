@@ -19,6 +19,7 @@ class TestingState(TypedDict, total=False):
     test_cases: dict[str, Any]
     review_report: dict[str, Any]
     test_scope: dict[str, Any]
+    html_report: dict[str, Any]
     revision_count: int
     generated_files: list[str]
     errors: list[dict[str, Any]]

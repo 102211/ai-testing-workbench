@@ -20,4 +20,5 @@ def test_development_log_generates_a_readable_word_document(tmp_path: Path):
     text = "\n".join(paragraph.text for paragraph in document.paragraphs)
     assert "AI Testing Workbench 开发日志" in text
     assert "Frontend Functional MVP" in text
+    assert "已知限制" in text
     assert len(document.tables) >= 2

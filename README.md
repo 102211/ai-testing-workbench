@@ -1,4 +1,4 @@
-# AI Testing Workbench
+# AI Testing Workbench v0.2.0
 
 AI Testing Workbench 是一个从零构建的测试分析工作台。当前已接入受控的 Project Analyzer，使用 LangGraph `StateGraph` 编排固定流程：
 
@@ -17,6 +17,7 @@ START
        +-> prepare_revision -> design_tests
        | otherwise
        +-> write_test_artifacts
+  -> generate_html_report
   -> finalize_run
   -> END
 ```
@@ -135,6 +136,7 @@ artifacts/
          ├─ test_cases.json
          ├─ review_report.json
          ├─ review_report.md
+         ├─ test_cases.html
          └─ execution_summary.json
 ```
 
@@ -148,7 +150,15 @@ artifacts/
 - `test_cases.json`：包含步骤、预期结果、优先级、类型和来源的详细测试用例。
 - `review_report.json`：最终覆盖得分、通过状态、缺失项、重复 ID、非法来源和修订意见。
 - `review_report.md`：由 Python 根据最终 Review JSON 确定性渲染的报告。
-- `execution_summary.json`：供终端或未来页面展示的步骤摘要。
+- `test_cases.html`：由 Python 根据已校验 JSON 确定性生成的离线测试报告，包含范围说明、统计、Review、测试点、测试用例以及本地搜索和筛选。
+- `execution_summary.json`：供终端或未来页面展示的步骤摘要和最终生成文件清单。
+
+HTML 不调用模型，不包含源码正文，也不依赖服务器、CDN、在线字体或外部 JavaScript。
+运行完成后可以直接在文件管理器中双击 `test_cases.html`，也可以使用：
+
+```powershell
+Start-Process "artifacts\realworld\runs\<run_id>\test_cases.html"
+```
 
 Scanner 只识别代码结构；Context Builder 只选择并截断安全文件；Project Analyzer 只能依据 Context Builder 提供的文件内容理解业务。所有模型来源引用必须精确匹配 `project_context.json` 中的路径。
 
@@ -184,7 +194,7 @@ Reviewer 不应因这些未覆盖项扣分。完整项目模式所支持的测�
 python -m pytest
 ```
 
-测试使用 pytest 临时目录构造微型全栈 fixture，不默认读取真实 RealWorld。覆盖 workspace 越界、路径穿越、敏感文件、大文件、artifact 隔离、结构扫描、成功流程和失败轨迹保留。
+测试使用 pytest 临时目录构造微型全栈 fixture，不默认读取真实 RealWorld。覆盖 workspace 越界、路径穿越、敏感文件、大文件、artifact 隔离、结构扫描、成功流程、HTML 转义与统计、生成文件一致性和失败轨迹保留。
 
 ## 开发日志
 
@@ -201,4 +211,4 @@ Word 日志记录每次改动的目的、涉及文件、产出、验证结果和
 
 ## 当前范围
 
-当前没有 HTML 测试报告、FastAPI、Streamlit、自动执行测试、Shell 工具或源码编辑能力。
+当前仅支持前端功能性 MVP 和离线 HTML 测试资产报告。当前没有后端/API 测试扩展、FastAPI、Streamlit、自动执行测试、Shell 工具或源码编辑能力。
